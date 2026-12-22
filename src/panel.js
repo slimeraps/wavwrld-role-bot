@@ -1,7 +1,7 @@
 const http = require("http");
 const crypto = require("crypto");
 const { collectRows, collectSyntheticRows, buildLiveActivitySnapshot } = require("./stats-channel");
-const { buildUserMembers, buildStatsTotals } = require("./stats");
+const { buildUserMembers } = require("./stats");
 const { renderUsersDefault, renderLiveActivity, loadUserAvatarCached } = require("./stats-image");
 const { buildMeStats, isKnownUser } = require("./me-stats");
 const { renderMeCard } = require("./me-card");
@@ -57,20 +57,7 @@ async function renderStatsImage(client, guildId) {
     throw e;
   }
   const members = buildUserMembers(guild, "monthly");
-  if (members.length === 0) {
-    const e = new Error("no_members");
-    e.httpCode = 404;
-    throw e;
-  }
-  const totals = buildStatsTotals(guild, members);
-  const buffer = await renderUsersDefault({
-    guildName: guild.name,
-    title: "Top Members — Last 30 Days",
-    lookbackLabel: "30d",
-    totals,
-    members,
-    guild,
-  });
+  const buffer = await renderUsersDefault({ guildName: guild.name, members, guild });
   const entry = { buffer, mime: "image/jpeg", generatedAt: Date.now() };
   statsImageCache.set(guildId, entry);
   return entry;

@@ -57,18 +57,21 @@ appropriate boundaries. Open sessions are reopened on restart from
 persisted state, so bot restarts don't lose ongoing time. This data backs
 both the `/stats` image and the live activity embed.
 
-### Live activity embed (stats channel)
+### Stats channel images
 
-[src/stats-channel.js](src/stats-channel.js) maintains a single auto-
-updating embed in the channel set by `STATS_CHANNEL_ID` (env, preferred)
-or `config.statsChannelId`. Updates every 15 seconds, sectioned by
-category (🎮 Playing / 🎤 Voice / 🎵 Listening / 📺 Watching / 🟣 Other),
-each row showing time, role name, member count, and up to 3 names. The
-message ID is persisted; if the message gets deleted, a new one is posted
-on the next tick. A hash check skips the API edit when nothing changed.
+Set `STATS_CHANNEL_ID` (or `config.statsChannelId`) and enable the publicly
+reachable panel with `PANEL_TOKEN`. Discord fetches two JPEGs from the panel.
+The bot refreshes the live URL every 15 seconds and the rankings URL every
+minute.
 
-No command needed — just point `STATS_CHANNEL_ID` at any channel the bot
-can post in.
+- Live activity counts distinct members across categories. Voice channels
+  and games share five featured tiles. Groups with VIPs come first, then
+  larger groups, then longer times. Other activities appear below. Games show combined current player time.
+  Other categories show the longest available session. A dash means no
+  duration is available yet.
+- Voice rankings list up to 15 tracked members in the current 30-day
+  reset cycle. Game time breaks voice ties. The game column totals all
+  games, while the title identifies each member's most played game.
 
 ### HTTP panel
 
@@ -81,11 +84,8 @@ two stay in sync.
 
 ### `/stats` leaderboard
 
-`/stats` (or `!stats`, `!leaderboard`, `!lb`) renders a PNG dashboard via
-[src/stats-image.js](src/stats-image.js): 30-day "Top Members" view with
-voice + game time per member and the top game played in the window. Open
-to everyone, no VIP gate. The render uses `@napi-rs/canvas` with bundled
-DejaVu + Noto Color Emoji fonts so it works on slim Linux containers.
+`/stats` (or `!stats`, `!leaderboard`, `!lb`) uses the same voice
+rankings image as the stats channel. It is open to everyone.
 
 ### Music player
 
@@ -133,7 +133,7 @@ across cleanup so memory survives the restart.
 | Command | Who | What |
 |---|---|---|
 | `/help` (`!help`, `!h`) | everyone | Print the public command reference. |
-| `/stats` (`!stats`, `!leaderboard`, `!lb`) | everyone | 30-day leaderboard PNG. |
+| `/stats` (`!stats`, `!leaderboard`, `!lb`) | everyone | Current 30-day cycle leaderboard. |
 | `/me` (`!me`, `!me @user`) | everyone | Your voice + game stats card; `user:` shows someone else's. |
 | `/play`, `/skip`, `/pause`, `/resume`, `/stop`, `/queue`, `/nowplaying`, `/volume` | VIP role | Music player. |
 | `/cleanup` | owner | Full resync of all managed roles. |
