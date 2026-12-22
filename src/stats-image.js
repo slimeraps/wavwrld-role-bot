@@ -41,10 +41,6 @@ const PALETTE = {
   pinkBorder: "rgba(255, 166, 201, 0.45)",
   blue: "#9ec5ff",
   green: "#b8e3a1",
-  // Bento tile tokens.
-  tileBg:        "rgba(29,28,37,0.62)",
-  tileBgVoice:   "rgba(28,60,40,0.62)",
-  tileHighlight: "rgba(255,255,255,0.05)",
 };
 
 const PADDING = 20;
@@ -136,75 +132,6 @@ function drawPanel(ctx, x, y, w, h, fill = PALETTE.panel2) {
   ctx.fill();
 }
 
-// Tile background + subtle inset top highlight. Caller passes already-scaled
-// coords. fill defaults to PALETTE.tileBg.
-function drawTileChrome(ctx, x, y, w, h, fill = PALETTE.tileBg) {
-  ctx.fillStyle = fill;
-  roundRect(ctx, x, y, w, h, RADIUS * SCALE);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.tileHighlight;
-  ctx.fillRect(x + RADIUS * SCALE, y, w - RADIUS * 2 * SCALE, 1 * SCALE);
-}
-
-// Thin progress bar across the bottom inner edge of a tile. value is 0..1.
-function drawTileBar(ctx, x, y, w, h, value, color) {
-  if (!(value > 0)) return;
-  const pad = 14 * SCALE;
-  const barY = y + h - 3 * SCALE;
-  const barW = (w - pad * 2) * Math.min(1, value);
-  ctx.fillStyle = color;
-  ctx.fillRect(x + pad, barY, barW, 3 * SCALE);
-}
-
-// Avatar cluster: overlapping circular avatars left-to-right with a ring
-// around each, optional "+N" chip after the stack. Returns the right edge
-// x (so callers can place follow-on text).
-//
-// opts:
-//   avatars:    Image[] (already loaded; never null inside the array)
-//   extraCount: integer
-//   size:       circle diameter (already scaled)
-//   step:       horizontal offset between disks (already scaled)
-//   ringColor:  color of the per-avatar background ring (already scaled stroke)
-function drawAvatarCluster(ctx, x, cy, opts) {
-  const { avatars, extraCount, size, step, ringColor } = opts;
-  const ringPad = 1.5 * SCALE;
-  if (avatars.length === 0) {
-    ctx.beginPath();
-    ctx.arc(x + size / 2, cy, size / 2, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.usersBorder;
-    ctx.fill();
-  }
-  for (let i = 0; i < avatars.length; i += 1) {
-    const cx = x + size / 2 + step * i;
-    // Background ring.
-    ctx.beginPath();
-    ctx.arc(cx, cy, size / 2 + ringPad, 0, Math.PI * 2);
-    ctx.fillStyle = ringColor;
-    ctx.fill();
-    // Round-clipped image.
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(avatars[i], cx - size / 2, cy - size / 2, size, size);
-    ctx.restore();
-  }
-  let rightX = x + size + (Math.max(0, avatars.length - 1) * step);
-  if (extraCount > 0) {
-    const chipFont = `bold ${11 * SCALE}px UI Bold`;
-    ctx.font = chipFont;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = PALETTE.usersDim;
-    const chipText = `+${extraCount}`;
-    ctx.fillText(chipText, rightX + 8 * SCALE, cy);
-    rightX += 8 * SCALE + ctx.measureText(chipText).width;
-  }
-  return rightX;
-}
-
 function drawText(ctx, text, x, y, opts = {}) {
   ctx.fillStyle = opts.color || PALETTE.text;
   ctx.font = `${opts.weight || ""} ${opts.size || 14}px ${opts.weight === "bold" ? "UI Bold" : "UI"}`;
@@ -278,166 +205,6 @@ function drawCanvasBackground(ctx, w, h) {
   ctx.fillRect(0, 0, w, h);
 }
 
-// Single-row grid of `count` equal-width tiles across w. Unit-agnostic —
-// caller decides logical vs scaled pixels.
-function computeEvenGrid(w, h, gap, count) {
-  if (count <= 0) return [];
-  const tileW = (w - gap * (count - 1)) / count;
-  const rects = [];
-  for (let i = 0; i < count; i += 1) {
-    rects.push({ x: i * (tileW + gap), y: 0, w: tileW, h });
-  }
-  return rects;
-}
-
-async function renderUsersDefault({ guildName, title, totals, members, guild }) {
-  // Top 5 get even tiles; the ladder below takes as many of the rest as are
-  // tracked (up to 10) so it doesn't look sparse once the top row grew from 3 to 5.
-  const memberRows = members.slice(0, 15);
-  const top5 = memberRows.slice(0, 5);
-  const hero = top5[0] || null;
-  const ladder = memberRows.slice(5); // #6 onwards
-
-  // Resolve avatars in parallel.
-  const resolved = await Promise.all(memberRows.map(async (r) => ({
-    row: r,
-    avatar: await loadUserAvatarCached(guild, r.userId),
-  })));
-
-  // Layout (1× logical pixels).
-  const W = 960 * SCALE;
-  const PAD = 20 * SCALE;
-  const HEADER_H = 72 * SCALE;
-  const GAP = 10 * SCALE;
-  const TOP_H = 168 * SCALE;
-  const LADDER_ROW_H = 32 * SCALE;
-  const LADDER_PAD_Y = 6 * SCALE;
-  const EMPTY_PANEL_H = 80 * SCALE;
-
-  if (!hero) {
-    const height = PAD + HEADER_H + GAP + EMPTY_PANEL_H + PAD;
-    const canvas = createCanvas(W, height);
-    const ctx = canvas.getContext("2d");
-    drawCanvasBackground(ctx, W, height);
-    // Header (no ACTIVE count).
-    let y = PAD;
-    ctx.fillStyle = PALETTE.usersPanel;
-    roundRect(ctx, PAD, y, W - PAD * 2, HEADER_H, RADIUS * SCALE);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.pink;
-    roundRect(ctx, PAD, y, 4 * SCALE, HEADER_H, 2 * SCALE);
-    ctx.fill();
-    drawText(ctx, title || "Top Members — Last 30 Days",
-      PAD + 24 * SCALE, y + 30 * SCALE,
-      { size: 19 * SCALE, weight: "bold", color: PALETTE.usersText });
-    drawText(ctx, guildName || "",
-      PAD + 24 * SCALE, y + 52 * SCALE,
-      { size: 12 * SCALE, color: PALETTE.usersMuted });
-    y += HEADER_H + GAP;
-    ctx.fillStyle = PALETTE.usersPanel;
-    roundRect(ctx, PAD, y, W - PAD * 2, EMPTY_PANEL_H, RADIUS * SCALE);
-    ctx.fill();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `${14 * SCALE}px UI`;
-    ctx.fillStyle = PALETTE.usersDim;
-    ctx.fillText("No tracked activity yet.", W / 2, y + EMPTY_PANEL_H / 2);
-    return canvas.toBuffer("image/jpeg");
-  }
-
-  const ladderH = ladder.length > 0
-    ? LADDER_PAD_Y * 2 + LADDER_ROW_H * ladder.length
-    : 0;
-  const height = PAD + HEADER_H + GAP + TOP_H
-    + (ladderH > 0 ? GAP + ladderH : 0) + PAD;
-
-  const canvas = createCanvas(W, height);
-  const ctx = canvas.getContext("2d");
-  drawCanvasBackground(ctx, W, height);
-
-  // ── Header (unchanged structurally) ───────────────────────────────────
-  let y = PAD;
-  ctx.fillStyle = PALETTE.usersPanel;
-  roundRect(ctx, PAD, y, W - PAD * 2, HEADER_H, RADIUS * SCALE);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.pink;
-  roundRect(ctx, PAD, y, 4 * SCALE, HEADER_H, 2 * SCALE);
-  ctx.fill();
-  drawText(ctx, title || "Top Members — Last 30 Days",
-    PAD + 24 * SCALE, y + 30 * SCALE,
-    { size: 19 * SCALE, weight: "bold", color: PALETTE.usersText });
-  drawText(ctx, guildName || "",
-    PAD + 24 * SCALE, y + 52 * SCALE,
-    { size: 12 * SCALE, color: PALETTE.usersMuted });
-
-  const activeRightX = W - PAD - 18 * SCALE;
-  const dividerX = activeRightX - 80 * SCALE;
-  ctx.strokeStyle = PALETTE.usersBorder;
-  ctx.lineWidth = 1 * SCALE;
-  ctx.beginPath();
-  ctx.moveTo(dividerX, y + 18 * SCALE);
-  ctx.lineTo(dividerX, y + HEADER_H - 18 * SCALE);
-  ctx.stroke();
-  ctx.textAlign = "right";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `bold ${10 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.usersMuted;
-  ctx.fillText("ACTIVE", activeRightX, y + 30 * SCALE);
-  ctx.font = `bold ${26 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.pink;
-  ctx.fillText(String(totals?.activeMembers ?? 0), activeRightX, y + 58 * SCALE);
-  y += HEADER_H;
-
-  // ── Top 5, even tiles ────────────────────────────────────────────────
-  y += GAP;
-  const innerW = W - PAD * 2;
-  const rects = computeEvenGrid(innerW, TOP_H, GAP, top5.length);
-  const leaderMinutes = hero.voiceMinutes;
-
-  top5.forEach((row, i) => {
-    const rect = rects[i];
-    drawMemberRankTile(
-      ctx,
-      PAD + rect.x,
-      y + rect.y,
-      rect.w,
-      rect.h,
-      row,
-      resolved[i]?.avatar || null,
-      i + 1,
-      leaderMinutes,
-    );
-  });
-  y += TOP_H;
-
-  // ── Leaderboard 6+ ───────────────────────────────────────────────────
-  if (ladder.length > 0) {
-    y += GAP;
-    ctx.fillStyle = PALETTE.tileBg;
-    roundRect(ctx, PAD, y, innerW, ladderH, RADIUS * SCALE);
-    ctx.fill();
-    const ladderLeaderMinutes = ladder[0].voiceMinutes;
-    ladder.forEach((row, i) => {
-      const rowY = y + LADDER_PAD_Y + LADDER_ROW_H * i;
-      const enriched = { ...row, avatar: resolved[i + 5]?.avatar || null };
-      drawLeaderboardRow(
-        ctx,
-        PAD + 14 * SCALE,
-        rowY,
-        innerW - 28 * SCALE,
-        LADDER_ROW_H,
-        enriched,
-        i + 6,
-        ladderLeaderMinutes,
-      );
-    });
-  }
-
-  return canvas.toBuffer("image/jpeg");
-}
-
-// Section order and visual treatment. Voice has its own green accent;
-// everything else uses the standard pink/blue language.
 const LIVE_SECTIONS = [
   { key: "playing",   title: "Playing",   emoji: "🎮" },
   { key: "voice",     title: "Voice",     emoji: "🎤" },
@@ -446,539 +213,120 @@ const LIVE_SECTIONS = [
   { key: "other",     title: "Other",     emoji: "🟣" },
 ];
 
-// Badge label + accent color per rank, ranks 1-5 (the even top-tile row).
-const RANK_BADGE = {
-  1: { text: "1ST · GOLD", color: PALETTE.gold },
-  2: { text: "2ND · SILVER", color: PALETTE.silver },
-  3: { text: "3RD · BRONZE", color: PALETTE.bronze },
-  4: { text: "4TH", color: PALETTE.usersDim },
-  5: { text: "5TH", color: PALETTE.usersDim },
-};
+const INK = "#f3f6ff";
+const MUTED = "#adb9d1";
+const MINT = "#65efd1";
+const LILAC = "#c1abff";
+const BOARD_WIDTH = 800;
 
-// One of the top-5 even tiles. Centered vertical stack (badge, avatar, name,
-// game line, big voice time) — narrower than the old hero/podium tiles so a
-// left/right split doesn't have room to breathe.
-// leaderMinutes: rank-1's voiceMinutes, used as the bottom bar's 100% reference
-// so all 5 bars are comparable (rank 1's bar is always full).
-function drawMemberRankTile(ctx, x, y, w, h, row, avatar, rank, leaderMinutes) {
-  drawTileChrome(ctx, x, y, w, h, PALETTE.tileBg);
-
-  const badge = RANK_BADGE[rank] || { text: `${rank}TH`, color: PALETTE.usersDim };
-  const barColor = rank === 1 ? PALETTE.gold : rank === 2 ? PALETTE.silver : rank === 3 ? PALETTE.bronze : PALETTE.blue;
-  const timeColor = rank === 1 ? PALETTE.pink : PALETTE.blue;
-
-  ctx.fillStyle = badge.color;
-  roundRect(ctx, x, y + 14 * SCALE, 3 * SCALE, h - 28 * SCALE, 2 * SCALE);
-  ctx.fill();
-
-  const innerX = x + 14 * SCALE;
-  const innerW = w - 28 * SCALE;
-  const cx = x + w / 2;
-
-  // Rank badge, centered.
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `bold ${10 * SCALE}px UI Bold`;
-  ctx.fillStyle = badge.color;
-  ctx.fillText(badge.text, cx, y + 22 * SCALE);
-
-  // Avatar, centered.
-  const avSize = 44 * SCALE;
-  const avCy = y + 56 * SCALE;
-  if (avatar) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, avCy, avSize / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(avatar, cx - avSize / 2, avCy - avSize / 2, avSize, avSize);
-    ctx.restore();
-  } else {
-    ctx.beginPath();
-    ctx.arc(cx, avCy, avSize / 2, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.usersBorder;
-    ctx.fill();
-  }
-
-  // Name, centered.
-  const nameFont = `bold ${13 * SCALE}px UI Bold`;
-  ctx.font = nameFont;
-  const nameText = truncate(ctx, row.displayName, innerW, nameFont);
-  ctx.fillStyle = PALETTE.usersText;
-  ctx.fillText(nameText, cx, avCy + avSize / 2 + 20 * SCALE);
-
-  // Game + time, centered, muted.
-  const gameLabel = row.topGame
-    ? `${row.topGame.key} · ${fmtTime(row.topGame.minutes)}`
-    : "—";
-  const gameFont = `${10 * SCALE}px UI`;
-  ctx.font = gameFont;
-  const gameText = truncate(ctx, gameLabel, innerW, gameFont);
-  ctx.fillStyle = PALETTE.usersMuted;
-  ctx.fillText(gameText, cx, avCy + avSize / 2 + 34 * SCALE);
-
-  // Divider.
-  const divY = y + h - 54 * SCALE;
-  ctx.strokeStyle = "rgba(255,255,255,0.06)";
-  ctx.lineWidth = 1 * SCALE;
-  ctx.beginPath();
-  ctx.moveTo(innerX, divY);
-  ctx.lineTo(innerX + innerW, divY);
-  ctx.stroke();
-
-  // Big voice time, centered.
-  ctx.font = `bold ${18 * SCALE}px UI Bold`;
-  ctx.fillStyle = timeColor;
-  ctx.fillText(fmtTime(row.voiceMinutes), cx, y + h - 24 * SCALE);
-
-  // Bottom bar, scaled against the rank-1 leader.
-  const barValue = leaderMinutes > 0 ? row.voiceMinutes / leaderMinutes : 1;
-  drawTileBar(ctx, x, y, w, h, barValue, barColor);
-}
-
-function drawLeaderboardRow(ctx, x, y, w, h, row, rank, leaderMinutes) {
-  const cy = y + h / 2;
+function label(ctx, value, x, y, width, size, color = INK, align = "left", bold = true) {
+  const font = bold ? `bold ${size}px "UI Bold"` : `${size}px UI`;
+  const text = truncate(ctx, String(value), width, font);
+  ctx.fillStyle = color;
   ctx.textBaseline = "middle";
-
-  // Rank.
-  ctx.textAlign = "right";
-  ctx.font = `bold ${11 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.usersDim;
-  const rankX = x + 22 * SCALE;
-  ctx.fillText(String(rank).padStart(2, "0"), rankX, cy);
-
-  // Avatar.
-  const avSize = 24 * SCALE;
-  const avX = rankX + 8 * SCALE;
-  const avCx = avX + avSize / 2;
-  if (row.avatar) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(avCx, cy, avSize / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(row.avatar, avX, cy - avSize / 2, avSize, avSize);
-    ctx.restore();
-  } else {
-    ctx.beginPath();
-    ctx.arc(avCx, cy, avSize / 2, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.usersBorder;
-    ctx.fill();
-  }
-
-  // Right-aligned time.
-  ctx.textAlign = "right";
-  ctx.font = `bold ${13 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.blue;
-  const timeStr = fmtTime(row.voiceMinutes);
-  const timeRightX = x + w - 14 * SCALE;
-  ctx.fillText(timeStr, timeRightX, cy);
-  const timeW = ctx.measureText(timeStr).width;
-
-  // Bar (ghost track + filled portion). Sits just before the time column.
-  const barW = 80 * SCALE;
-  const barX = timeRightX - timeW - 12 * SCALE - barW;
-  const barY = cy - 2 * SCALE;
-  ctx.fillStyle = "rgba(255,166,201,0.18)";
-  roundRect(ctx, barX, barY, barW, 4 * SCALE, 2 * SCALE);
-  ctx.fill();
-  const fillW = leaderMinutes > 0
-    ? barW * Math.min(1, row.voiceMinutes / leaderMinutes)
-    : 0;
-  if (fillW > 0) {
-    ctx.fillStyle = PALETTE.pink;
-    roundRect(ctx, barX, barY, fillW, 4 * SCALE, 2 * SCALE);
-    ctx.fill();
-  }
-
-  // Name + game label, between avatar and bar.
-  const textX = avX + avSize + 12 * SCALE;
-  const textRight = barX - 12 * SCALE;
-  const textW = Math.max(0, textRight - textX);
-
-  ctx.textAlign = "left";
-  const nameFont = `bold ${13 * SCALE}px UI Bold`;
-  const gameLabel = row.topGame
-    ? ` ${row.topGame.key} · ${fmtTime(row.topGame.minutes)}`
-    : "";
-  ctx.font = nameFont;
-  const nameOnlyW = ctx.measureText(row.displayName).width;
-  const nameText = truncate(ctx, row.displayName, Math.min(textW, nameOnlyW), nameFont);
-  ctx.fillStyle = PALETTE.usersText;
-  ctx.fillText(nameText, textX, cy);
-  // Measure the rendered name width *before* switching fonts below — the
-  // game label's own (narrower) font would otherwise under-measure the name
-  // and place the game text on top of its tail end.
-  const nameW = ctx.measureText(nameText).width;
-  if (gameLabel) {
-    const gameFont = `${11 * SCALE}px UI`;
-    const remaining = textW - nameW;
-    const gameText = truncate(ctx, gameLabel, Math.max(0, remaining), gameFont);
-    ctx.font = gameFont;
-    ctx.fillStyle = PALETTE.usersMuted;
-    ctx.fillText(gameText, textX + nameW, cy);
-  }
-}
-
-// One row inside the "ALSO HAPPENING" overflow panel below the bento grid.
-// entry: { section, row } where row is one of section.rows[1..].
-function drawOverflowRow(ctx, x, y, w, h, entry) {
-  const { section, row } = entry;
-  const isVoice = section.key === "voice";
-  const timeColor = isVoice ? PALETTE.green : PALETTE.blue;
-  const cy = y + h / 2;
-  ctx.textBaseline = "middle";
-
-  // First letter of the activity name in the left gutter (matches the hero
-  // tile's icon-block treatment). Replaces a section emoji that didn't
-  // render on the Docker image's font stack.
-  const iconGutter = 22 * SCALE;
-  const iconX = x + 14 * SCALE;
-  const initial = (row.display || "?").trim().charAt(0).toUpperCase() || "?";
-  ctx.textAlign = "center";
-  ctx.font = `bold ${13 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.usersMuted;
-  ctx.fillText(initial, iconX + iconGutter / 2, cy);
-
-  // Right-aligned time first so we know how much room is left for name+members.
-  ctx.textAlign = "right";
-  ctx.font = `bold ${13 * SCALE}px UI Bold`;
-  ctx.fillStyle = timeColor;
-  const timeStr = row.timeStr || "";
-  const timeRightX = x + w - 14 * SCALE;
-  ctx.fillText(timeStr, timeRightX, cy);
-  const timeW = ctx.measureText(timeStr).width;
-
-  // Middle column: name then members inline.
-  const textX = iconX + iconGutter + 10 * SCALE;
-  const textEndX = timeRightX - timeW - 12 * SCALE;
-  const textW = Math.max(0, textEndX - textX);
-
-  ctx.textAlign = "left";
-  const nameFont = `bold ${13 * SCALE}px UI Bold`;
-  ctx.font = nameFont;
-  const nameWFull = ctx.measureText(row.display).width;
-  const nameMaxW = Math.min(textW, nameWFull);
-  const nameText = truncate(ctx, row.display, nameMaxW, nameFont);
-  ctx.fillStyle = PALETTE.usersText;
-  ctx.fillText(nameText, textX, cy);
-  const nameW = ctx.measureText(nameText).width;
-
-  const memberLabel = (() => {
-    const names = row.memberNames || [];
-    const shown = names.slice(0, 2);
-    const more = names.length - shown.length;
-    if (shown.length === 0) return "";
-    return ` ${shown.join(", ")}${more > 0 ? ` +${more}` : ""}`;
-  })();
-  if (memberLabel) {
-    const memberFont = `${11 * SCALE}px UI`;
-    const memberW = Math.max(0, textW - nameW);
-    const memberText = truncate(ctx, memberLabel, memberW, memberFont);
-    ctx.font = memberFont;
-    ctx.fillStyle = PALETTE.usersMuted;
-    ctx.fillText(memberText, textX + nameW, cy);
-  }
-}
-
-// Overflow panel below the bento grid. Lists every section row at index ≥1
-// (i.e. every row that the bento grid skipped). One row per entry, no cap.
-// Caller supplies x, y, w; height is computed by caller via overflowPanelHeight.
-function drawOverflowPanel(ctx, x, y, w, overflow) {
-  if (!overflow || overflow.length === 0) return;
-  const headerH = 28 * SCALE;
-  const rowH = 28 * SCALE;
-  const bottomPad = 8 * SCALE;
-  const totalH = headerH + rowH * overflow.length + bottomPad;
-
-  drawTileChrome(ctx, x, y, w, totalH, PALETTE.tileBg);
-
-  // Header.
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `bold ${10 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.usersMuted;
-  ctx.fillText("ALSO HAPPENING", x + 14 * SCALE, y + 18 * SCALE);
-
-  // Rows with hairline dividers.
-  overflow.forEach((entry, i) => {
-    const rowY = y + headerH + rowH * i;
-    drawOverflowRow(ctx, x, rowY, w, rowH, entry);
-    if (i < overflow.length - 1) {
-      ctx.strokeStyle = "rgba(255,255,255,0.04)";
-      ctx.lineWidth = 1 * SCALE;
-      ctx.beginPath();
-      ctx.moveTo(x + 14 * SCALE, rowY + rowH);
-      ctx.lineTo(x + w - 14 * SCALE, rowY + rowH);
-      ctx.stroke();
-    }
-  });
-}
-
-// Total panel height for `overflow.length` rows. Returns 0 for empty input
-// so the caller can omit the panel entirely.
-function overflowPanelHeight(overflow) {
-  if (!overflow || overflow.length === 0) return 0;
-  const headerH = 28 * SCALE;
-  const rowH = 28 * SCALE;
-  const bottomPad = 8 * SCALE;
-  return headerH + rowH * overflow.length + bottomPad;
-}
-
-// A row-label above a tile block: small muted uppercase text, no panel.
-function drawTileRowLabel(ctx, x, y, text) {
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `bold ${10 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.usersMuted;
+  ctx.textAlign = align;
   ctx.fillText(text, x, y);
 }
 
-// One tile in a Live Activity top row (voice channel or currently-played
-// game). Shares drawMemberRankTile's centered-stack shell (badge, avatar
-// area, name, divider, big time, bar) for visual coherence with the !stats
-// leaderboard image, but takes an avatar *cluster* instead of a single
-// avatar since a voice channel or a game can have several people in it at
-// once.
-//
-// opts: { variant: "voice"|"game", label, title, avatars, extraCount,
-//         timeStr, subCaption, barValue }
-function drawActivityTile(ctx, x, y, w, h, opts) {
-  const isVoice = opts.variant === "voice";
-  const tileBg = isVoice ? PALETTE.tileBgVoice : PALETTE.tileBg;
-  const accent = isVoice ? PALETTE.green : PALETTE.pink;
-  const timeColor = isVoice ? PALETTE.green : PALETTE.blue;
-  const barColor = isVoice ? PALETTE.green : PALETTE.pink;
-
-  drawTileChrome(ctx, x, y, w, h, tileBg);
-
-  ctx.fillStyle = accent;
-  roundRect(ctx, x, y + 14 * SCALE, 3 * SCALE, h - 28 * SCALE, 2 * SCALE);
+function box(ctx, x, y, w, h, color, radius = 8) {
+  ctx.fillStyle = color;
+  roundRect(ctx, x, y, w, h, radius);
   ctx.fill();
-
-  const innerX = x + 14 * SCALE;
-  const innerW = w - 28 * SCALE;
-  const cx = x + w / 2;
-
-  // Variant label, centered.
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `bold ${10 * SCALE}px UI Bold`;
-  ctx.fillStyle = accent;
-  ctx.fillText(opts.label, cx, y + 22 * SCALE);
-
-  // Avatar cluster, centered.
-  const avSize = 36 * SCALE;
-  const avStep = 22 * SCALE;
-  const avatars = opts.avatars || [];
-  const extraCount = opts.extraCount || 0;
-  const clusterWidth = avatars.length === 0 ? avSize : avSize + avStep * (avatars.length - 1);
-  const clusterY = y + 56 * SCALE;
-  drawAvatarCluster(ctx, cx - clusterWidth / 2, clusterY, {
-    avatars,
-    extraCount,
-    size: avSize,
-    step: avStep,
-    ringColor: tileBg.replace(/[\d.]+\)$/, "1)"),
-  });
-
-  // Name, centered.
-  const nameFont = `bold ${13 * SCALE}px UI Bold`;
-  ctx.textAlign = "center";
-  ctx.font = nameFont;
-  const nameText = truncate(ctx, opts.title, innerW, nameFont);
-  ctx.fillStyle = PALETTE.usersText;
-  ctx.fillText(nameText, cx, clusterY + avSize / 2 + 20 * SCALE);
-
-  // Sub-caption, centered, muted.
-  if (opts.subCaption) {
-    const subFont = `${10 * SCALE}px UI`;
-    ctx.font = subFont;
-    const subText = truncate(ctx, opts.subCaption, innerW, subFont);
-    ctx.fillStyle = PALETTE.usersMuted;
-    ctx.fillText(subText, cx, clusterY + avSize / 2 + 36 * SCALE);
-  }
-
-  // Divider.
-  const divY = y + h - 54 * SCALE;
-  ctx.strokeStyle = "rgba(255,255,255,0.06)";
-  ctx.lineWidth = 1 * SCALE;
-  ctx.beginPath();
-  ctx.moveTo(innerX, divY);
-  ctx.lineTo(innerX + innerW, divY);
-  ctx.stroke();
-
-  // Big time, centered.
-  ctx.font = `bold ${18 * SCALE}px UI Bold`;
-  ctx.fillStyle = timeColor;
-  ctx.fillText(opts.timeStr, cx, y + h - 24 * SCALE);
-
-  // Bottom bar.
-  drawTileBar(ctx, x, y, w, h, opts.barValue ?? 1, barColor);
 }
 
-async function renderLiveActivity({ guildName, totalActive, sections }) {
-  // Layout constants (1× logical pixels — multiplied by SCALE before drawing).
-  const W = 960 * SCALE;
-  const PAD = 20 * SCALE;
-  const HEADER_H = 72 * SCALE;
-  const GAP = 10 * SCALE;
-  const EMPTY_PANEL_H = 80 * SCALE;
-  // Same tile height as the !stats top-5 row, so the two images read as one
-  // coherent visual system rather than two different layout languages.
-  const TILE_H = 168 * SCALE;
-  const LABEL_H = 24 * SCALE;
-  const MAX_TILES = 5;
-
-  const hasContent = Array.isArray(sections) && sections.length > 0;
-
-  // Voice always gets its own top row (never competes with games for a
-  // slot); games below it are ranked by combined current-player time
-  // (sumActiveElapsedMinutes upstream) so a game several people are playing
-  // outranks one person's longer solo session.
-  const voiceSection = sections.find((s) => s.key === "voice") || null;
-  const voiceRows = (voiceSection?.rows || []).slice(0, MAX_TILES);
-  const gameSection = sections.find((s) => s.key === "playing") || null;
-  const gameRows = (gameSection?.rows || []).slice(0, MAX_TILES);
-
-  // Everything not shown in the two rows above: voice/games beyond the top 5
-  // (rare), plus every row from listening/watching/other (they don't get a
-  // dedicated row in this layout).
-  const overflow = [];
-  if (hasContent) {
-    if (voiceSection) {
-      for (let i = MAX_TILES; i < voiceSection.rows.length; i += 1) {
-        overflow.push({ section: voiceSection, row: voiceSection.rows[i] });
-      }
-    }
-    if (gameSection) {
-      for (let i = MAX_TILES; i < gameSection.rows.length; i += 1) {
-        overflow.push({ section: gameSection, row: gameSection.rows[i] });
-      }
-    }
-    for (const section of sections) {
-      if (section.key === "voice" || section.key === "playing") continue;
-      for (const row of section.rows) overflow.push({ section, row });
-    }
-  }
-  const overflowH = overflowPanelHeight(overflow);
-
-  let bodyH = 0;
-  if (voiceRows.length > 0) bodyH += LABEL_H + TILE_H;
-  if (gameRows.length > 0) bodyH += (bodyH > 0 ? GAP : 0) + LABEL_H + TILE_H;
-  if (overflowH > 0) bodyH += (bodyH > 0 ? GAP : 0) + overflowH;
-  if (!hasContent) bodyH = EMPTY_PANEL_H;
-  const height = PAD + HEADER_H + GAP + bodyH + PAD;
-
-  const canvas = createCanvas(W, height);
+function board(height, guildName, title, status, accent) {
+  const canvas = createCanvas(BOARD_WIDTH * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
-  drawCanvasBackground(ctx, W, height);
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#0c1020";
+  ctx.fillRect(0, 0, BOARD_WIDTH, height);
+  const wash = ctx.createLinearGradient(0, 0, BOARD_WIDTH, 0);
+  wash.addColorStop(0, accent + "22");
+  wash.addColorStop(1, "#6045c122");
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, BOARD_WIDTH, 94);
+  // A sound wave separates the title from the live count or tracking period.
+  for (let i = 0; i < 33; i++) {
+    const h = 4 + 48 * Math.sin(i * Math.PI / 32) ** 2 * Math.abs(Math.cos(i * 0.51));
+    box(ctx, 310 + i * 6, 47 - h / 2, 3, h, accent + "94", 1.5);
+  }
+  label(ctx, guildName || "WAV", 26, 26, 270, 15, accent);
+  label(ctx, title, 24, 61, 280, 30);
+  label(ctx, status, 774, 47, 254, 19, accent, "right");
+  return { canvas, ctx };
+}
 
-  // ── Header (unchanged structurally) ───────────────────────────────────
-  let y = PAD;
-  ctx.fillStyle = PALETTE.usersPanel;
-  roundRect(ctx, PAD, y, W - PAD * 2, HEADER_H, RADIUS * SCALE);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.pink;
-  roundRect(ctx, PAD, y, 4 * SCALE, HEADER_H, 2 * SCALE);
-  ctx.fill();
-
-  drawText(ctx, `Live Activity — ${guildName || ""}`,
-    PAD + 24 * SCALE, y + 30 * SCALE,
-    { size: 19 * SCALE, weight: "bold", color: PALETTE.usersText });
-  drawText(ctx, "updates every 15 seconds",
-    PAD + 24 * SCALE, y + 52 * SCALE,
-    { size: 12 * SCALE, color: PALETTE.usersMuted });
-
-  const activeRightX = W - PAD - 18 * SCALE;
-  const dividerX = activeRightX - 80 * SCALE;
-  ctx.strokeStyle = PALETTE.usersBorder;
-  ctx.lineWidth = 1 * SCALE;
+function portrait(ctx, image, name, x, y, color) {
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(dividerX, y + 18 * SCALE);
-  ctx.lineTo(dividerX, y + HEADER_H - 18 * SCALE);
-  ctx.stroke();
-  ctx.textAlign = "right";
-  ctx.textBaseline = "alphabetic";
-  ctx.font = `bold ${10 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.usersMuted;
-  ctx.fillText("ACTIVE", activeRightX, y + 30 * SCALE);
-  ctx.font = `bold ${26 * SCALE}px UI Bold`;
-  ctx.fillStyle = PALETTE.pink;
-  ctx.fillText(String(totalActive ?? 0), activeRightX, y + 58 * SCALE);
-  y += HEADER_H;
+  ctx.arc(x, y, 16, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#343e5b";
+  ctx.fillRect(x - 16, y - 16, 32, 32);
+  if (image) ctx.drawImage(image, x - 16, y - 16, 32, 32);
+  else label(ctx, Array.from(name || "?")[0].toUpperCase(), x, y, 28, 15, color, "center");
+  ctx.restore();
+}
 
-  // ── Empty state ───────────────────────────────────────────────────────
-  if (!hasContent) {
-    y += GAP;
-    ctx.fillStyle = PALETTE.usersPanel;
-    roundRect(ctx, PAD, y, W - PAD * 2, EMPTY_PANEL_H, RADIUS * SCALE);
-    ctx.fill();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `${14 * SCALE}px UI`;
-    ctx.fillStyle = PALETTE.usersDim;
-    ctx.fillText("Nothing happening — go play something.",
-      W / 2, y + EMPTY_PANEL_H / 2);
-    return canvas.toBuffer("image/jpeg");
+async function renderUsersDefault({ guildName, members, guild }) {
+  const rows = members.slice(0, 15);
+  const avatars = await Promise.all(rows.map(r => loadUserAvatarCached(guild, r.userId)));
+  const { canvas, ctx } = board(154 + Math.max(1, rows.length) * 46,
+    guildName, "Voice rankings", "Current 30-day cycle", LILAC);
+  label(ctx, "#", 49, 117, 32, 14, MUTED, "center");
+  label(ctx, "MEMBER", 112, 117, 190, 14, MUTED);
+  label(ctx, "TOP GAME", 326, 117, 190, 14, MUTED);
+  label(ctx, "GAME TOTAL", 631, 117, 120, 14, LILAC, "right");
+  label(ctx, "VOICE", 758, 117, 110, 14, MINT, "right");
+  if (!rows.length) label(ctx, "No activity recorded this cycle.", 32, 161, 730, 18, MUTED);
+  rows.forEach((row, i) => {
+    const y = 161 + i * 46;
+    const rankColor = [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] || MUTED;
+    box(ctx, 20, y - 21, 760, 42, i === 0 ? "#302941" : "#181f33");
+    label(ctx, i + 1, 49, y, 34, 17, rankColor, "center");
+    portrait(ctx, avatars[i], row.displayName, 87, y, LILAC);
+    label(ctx, row.displayName, 112, y, 200, 17);
+    label(ctx, row.topGame?.key || "—", 326, y, 186, 16, MUTED, "left", false);
+    label(ctx, fmtTime(row.gameMinutes), 631, y, 108, 17, LILAC, "right");
+    label(ctx, fmtTime(row.voiceMinutes), 758, y, 116, 18, MINT, "right");
+    if (row.voiceMinutes > 0) {
+      box(ctx, 758 - 102 * row.voiceMinutes / rows[0].voiceMinutes, y + 15,
+        102 * row.voiceMinutes / rows[0].voiceMinutes, 2, MINT, 0);
+    }
+  });
+  return canvas.toBuffer("image/jpeg");
+}
+
+async function renderLiveActivity({ guildName, totalActive, sections = [] }) {
+  // Keep the snapshot's VIP and participant ordering within each group.
+  const groups = sections.filter(s => s.rows.length)
+    .sort((a, b) => Number(b.key === "voice") - Number(a.key === "voice"));
+  const body = groups.reduce((h, s) => h + 44 + s.rows.length * 48, 0);
+  const { canvas, ctx } = board(112 + (body || 66), guildName,
+    "Live activity", `${totalActive ?? 0} active now`, MINT);
+  let y = 94;
+  if (!body) label(ctx, "No active sessions right now.", 28, 135, 740, 18, MUTED);
+  for (const group of groups) {
+    const playing = group.key === "playing";
+    const color = group.key === "voice" ? MINT : playing ? LILAC : "#ffbb91";
+    label(ctx, group.title.toUpperCase(), 32, y + 24, 235, 16, color);
+    label(ctx, "People", 305, y + 24, 76, 14, MUTED, "center");
+    label(ctx, playing ? "Combined player time" : "Longest session",
+      758, y + 24, 320, 14, MUTED, "right");
+    y += 44;
+    for (const row of group.rows) {
+      const cy = y + 22;
+      const names = row.memberNames || [];
+      box(ctx, 20, y, 760, 44, "#181f33");
+      label(ctx, row.display, 34, cy, 240, 18);
+      label(ctx, row.count ?? names.length, 305, cy, 52, 17, color, "center");
+      names.slice(0, 3).forEach((name, i) =>
+        portrait(ctx, row.avatars?.[i], name, 352 + i * 22, cy, color));
+      label(ctx, names.join(", "), 426, cy, 211, 15, MUTED, "left", false);
+      label(ctx, row.timeStr || "—", 758, cy, 113, 17, color, "right");
+      y += 48;
+    }
   }
-
-  // ── Active Voice Channels — always its own row, never fighting games for a slot ──
-  y += GAP;
-  const innerW = W - PAD * 2;
-
-  if (voiceRows.length > 0) {
-    drawTileRowLabel(ctx, PAD, y + 16 * SCALE, "ACTIVE VOICE CHANNELS");
-    y += LABEL_H;
-    const voiceLeaderMinutes = voiceRows[0]?.minutes || 0;
-    const voiceRects = computeEvenGrid(innerW, TILE_H, GAP, voiceRows.length);
-    voiceRows.forEach((row, i) => {
-      const rect = voiceRects[i];
-      const count = row.memberNames?.length || row.count || 0;
-      drawActivityTile(ctx, PAD + rect.x, y + rect.y, rect.w, rect.h, {
-        variant: "voice",
-        label: "VOICE",
-        title: row.display,
-        avatars: row.avatars || [],
-        extraCount: row.extraCount || 0,
-        timeStr: row.timeStr,
-        subCaption: `${count} in channel`,
-        barValue: voiceLeaderMinutes > 0 ? row.minutes / voiceLeaderMinutes : 1,
-      });
-    });
-    y += TILE_H;
-  }
-
-  // ── Top games — ranked by combined current-player time ──────────────────
-  if (gameRows.length > 0) {
-    if (voiceRows.length > 0) y += GAP;
-    drawTileRowLabel(ctx, PAD, y + 16 * SCALE, "TOP GAMES");
-    y += LABEL_H;
-    const gameLeaderMinutes = gameRows[0]?.minutes || 0;
-    const gameRects = computeEvenGrid(innerW, TILE_H, GAP, gameRows.length);
-    gameRows.forEach((row, i) => {
-      const rect = gameRects[i];
-      const count = row.memberNames?.length || row.count || 0;
-      drawActivityTile(ctx, PAD + rect.x, y + rect.y, rect.w, rect.h, {
-        variant: "game",
-        label: "PLAYING",
-        title: row.display,
-        avatars: row.avatars || [],
-        extraCount: row.extraCount || 0,
-        timeStr: row.timeStr,
-        subCaption: `${count} ${count === 1 ? "person" : "people"}`,
-        barValue: gameLeaderMinutes > 0 ? row.minutes / gameLeaderMinutes : 1,
-      });
-    });
-    y += TILE_H;
-  }
-
-  // Overflow panel — everything not shown above.
-  if (overflowH > 0) {
-    if (voiceRows.length > 0 || gameRows.length > 0) y += GAP;
-    drawOverflowPanel(ctx, PAD, y, innerW, overflow);
-  }
-
   return canvas.toBuffer("image/jpeg");
 }
 
@@ -1128,9 +476,4 @@ module.exports = {
   renderPlaying,
   loadUserAvatarCached,
   __userAvatarCache: userAvatarCache,
-  __computeEvenGrid: computeEvenGrid,
-  __drawMemberRankTile: drawMemberRankTile,
-  __drawLeaderboardRow: drawLeaderboardRow,
-  __drawActivityTile: drawActivityTile,
-  __drawOverflowPanel: drawOverflowPanel,
 };

@@ -435,7 +435,7 @@ async function buildLiveActivitySnapshot(guild) {
       const stackMembers = (r.members || []).slice(0, 3);
       const avatars = (await Promise.all(
         stackMembers.map((m) => loadUserAvatarCached(guild, m.id)),
-      )).filter((img) => img != null);
+      ));
       const extraCount = Math.max(0, (r.members?.length || 0) - 3);
       return { ...r, avatars, extraCount };
     }));
@@ -443,7 +443,7 @@ async function buildLiveActivitySnapshot(guild) {
       const stackMembers = (r.members || []).slice(0, 3);
       const avatars = (await Promise.all(
         stackMembers.map((m) => loadUserAvatarCached(guild, m.id)),
-      )).filter((img) => img != null);
+      ));
       const extraCount = Math.max(0, (r.members?.length || 0) - 3);
       return {
         ...r,

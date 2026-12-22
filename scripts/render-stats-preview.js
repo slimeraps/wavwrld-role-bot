@@ -26,21 +26,9 @@ const members = [
   { userId: "15", displayName: "Dondo RF",    voiceMinutes:  2 * 60,      gameMinutes: 1 * 60 + 46, topGame: { key: "Rocket League", minutes: 1 * 60 + 46 } },
 ];
 
-const totals = {
-  voiceDay: 8 * 60 + 30,
-  voiceWeek: 64 * 60,
-  voiceMonth: 215 * 60,
-  voiceLookback: members.reduce((s, m) => s + m.voiceMinutes, 0),
-  gameLookback: members.reduce((s, m) => s + m.gameMinutes, 0),
-  activeMembers: 23,
-};
-
 (async () => {
   const buffer = await renderUsersDefault({
     guildName: "wavwrld",
-    title: "Top Members — Last 30 Days",
-    lookbackLabel: "30d",
-    totals,
     members,
     guild: null,
   });
