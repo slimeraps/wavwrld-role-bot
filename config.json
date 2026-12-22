@@ -5,7 +5,7 @@
   "onlyUsePremadeRoles": true,
   "autoDeleteUnusedRoles":true,
   "fallbackRoleId": "",
-  "vipRoleId": "",
+  "vipRoleId": "1506222826049372160",
   "liveRoleId": "",
   "monitoringChannelId": "",
   "statsChannelId": "",
