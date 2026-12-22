@@ -268,65 +268,112 @@ function portrait(ctx, image, name, x, y, color) {
   ctx.restore();
 }
 
+// Use the same ordering within sections and across the five featured spots.
+function compareLiveRows(a, b) {
+  return Number(!!b.hasVip) - Number(!!a.hasVip)
+    || b.count - a.count
+    || b.minutes - a.minutes
+    || a.display.localeCompare(b.display);
+}
+
+function tile(ctx, index, count, color, badge, names, avatars, title, detail, time, caption) {
+  const width = (BOARD_WIDTH - 40 - (count - 1) * 10) / count;
+  const x = 20 + index * (width + 10);
+  const cx = x + width / 2;
+  const fill = ctx.createLinearGradient(0, 110, 0, 300);
+  fill.addColorStop(0, color + "38");
+  fill.addColorStop(1, "#171e32");
+  box(ctx, x, 110, width, 190, fill, 14);
+  box(ctx, cx - 18, 110, 36, 3, color, 1.5);
+  const center = (text, y, size, ink) =>
+    label(ctx, text, cx, y, width - 14, size, ink, "center");
+  center(badge, 132, 12, color);
+  const stack = names.slice(0, 3);
+  stack.forEach((name, i) => {
+    const dx = cx + (i - (stack.length - 1) / 2) * 28;
+    ctx.save();
+    ctx.translate(dx, 169);
+    ctx.scale(1.3, 1.3);
+    portrait(ctx, avatars[i], name, 0, 0, color);
+    ctx.restore();
+  });
+  ctx.font = 'bold 14px "UI Bold"';
+  center(title, 208, ctx.measureText(title).width > width - 14 ? 12 : 14, INK);
+  center(detail, 228, 13, MUTED);
+  center(time, 258, 21, color);
+  center(caption, 282, 12, MUTED);
+}
+
+function dashboard(guildName, title, status, accent, featured, remaining, empty) {
+  const listY = featured ? 320 : 124;
+  const height = remaining ? listY + 36 + remaining * 38 : (featured ? 318 : 178);
+  const result = board(height, guildName, title, status, accent);
+  if (!featured && !remaining) label(result.ctx, empty, 28, 135, 740, 18, MUTED);
+  return { ...result, listY };
+}
+
 async function renderUsersDefault({ guildName, members, guild }) {
   const rows = members.slice(0, 15);
   const avatars = await Promise.all(rows.map(r => loadUserAvatarCached(guild, r.userId)));
-  const { canvas, ctx } = board(154 + Math.max(1, rows.length) * 46,
-    guildName, "Voice rankings", "Current 30-day cycle", LILAC);
-  label(ctx, "#", 49, 117, 32, 14, MUTED, "center");
-  label(ctx, "MEMBER", 112, 117, 190, 14, MUTED);
-  label(ctx, "TOP GAME", 326, 117, 190, 14, MUTED);
-  label(ctx, "GAME TOTAL", 631, 117, 120, 14, LILAC, "right");
-  label(ctx, "VOICE", 758, 117, 110, 14, MINT, "right");
-  if (!rows.length) label(ctx, "No activity recorded this cycle.", 32, 161, 730, 18, MUTED);
-  rows.forEach((row, i) => {
-    const y = 161 + i * 46;
-    const rankColor = [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] || MUTED;
-    box(ctx, 20, y - 21, 760, 42, i === 0 ? "#302941" : "#181f33");
-    label(ctx, i + 1, 49, y, 34, 17, rankColor, "center");
-    portrait(ctx, avatars[i], row.displayName, 87, y, LILAC);
-    label(ctx, row.displayName, 112, y, 200, 17);
-    label(ctx, row.topGame?.key || "—", 326, y, 186, 16, MUTED, "left", false);
-    label(ctx, fmtTime(row.gameMinutes), 631, y, 108, 17, LILAC, "right");
-    label(ctx, fmtTime(row.voiceMinutes), 758, y, 116, 18, MINT, "right");
-    if (row.voiceMinutes > 0) {
-      box(ctx, 758 - 102 * row.voiceMinutes / rows[0].voiceMinutes, y + 15,
-        102 * row.voiceMinutes / rows[0].voiceMinutes, 2, MINT, 0);
-    }
+  const top = rows.slice(0, 5);
+  const rest = rows.slice(5);
+  const { canvas, ctx, listY } = dashboard(guildName, "Voice rankings", "Current 30-day cycle",
+    LILAC, top.length, rest.length, "No activity recorded this cycle.");
+  top.forEach((row, i) => {
+    const color = [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] || LILAC;
+    tile(ctx, i, top.length, color, "#" + (i + 1), [row.displayName], [avatars[i]],
+      row.displayName, row.topGame?.key || "—", fmtTime(row.voiceMinutes),
+      fmtTime(row.gameMinutes) + " gaming");
+  });
+  if (rest.length) {
+    label(ctx, "MEMBER", 105, listY, 190, 13, MUTED);
+    label(ctx, "TOP GAME", 326, listY, 190, 13, MUTED);
+    label(ctx, "GAME TOTAL", 631, listY, 120, 13, LILAC, "right");
+    label(ctx, "VOICE", 758, listY, 110, 13, MINT, "right");
+  }
+  rest.forEach((row, i) => {
+    const y = listY + 35 + i * 38;
+    box(ctx, 20, y - 18, 760, 36, "#181f33");
+    label(ctx, i + 6, 45, y, 34, 15, MUTED, "center");
+    portrait(ctx, avatars[i + 5], row.displayName, 77, y, LILAC);
+    label(ctx, row.displayName, 105, y, 204, 16);
+    label(ctx, row.topGame?.key || "—", 326, y, 186, 15, MUTED, "left", false);
+    label(ctx, fmtTime(row.gameMinutes), 631, y, 108, 16, LILAC, "right");
+    label(ctx, fmtTime(row.voiceMinutes), 758, y, 116, 17, MINT, "right");
   });
   return canvas.toBuffer("image/jpeg");
 }
 
 async function renderLiveActivity({ guildName, totalActive, sections = [] }) {
-  // Keep the snapshot's VIP and participant ordering within each group.
-  const groups = sections.filter(s => s.rows.length)
-    .sort((a, b) => Number(b.key === "voice") - Number(a.key === "voice"));
-  const body = groups.reduce((h, s) => h + 44 + s.rows.length * 48, 0);
-  const { canvas, ctx } = board(112 + (body || 66), guildName,
-    "Live activity", `${totalActive ?? 0} active now`, MINT);
-  let y = 94;
-  if (!body) label(ctx, "No active sessions right now.", 28, 135, 740, 18, MUTED);
-  for (const group of groups) {
-    const playing = group.key === "playing";
-    const color = group.key === "voice" ? MINT : playing ? LILAC : "#ffbb91";
-    label(ctx, group.title.toUpperCase(), 32, y + 24, 235, 16, color);
-    label(ctx, "People", 305, y + 24, 76, 14, MUTED, "center");
-    label(ctx, playing ? "Combined player time" : "Longest session",
-      758, y + 24, 320, 14, MUTED, "right");
-    y += 44;
-    for (const row of group.rows) {
-      const cy = y + 22;
-      const names = row.memberNames || [];
-      box(ctx, 20, y, 760, 44, "#181f33");
-      label(ctx, row.display, 34, cy, 240, 18);
-      label(ctx, row.count ?? names.length, 305, cy, 52, 17, color, "center");
-      names.slice(0, 3).forEach((name, i) =>
-        portrait(ctx, row.avatars?.[i], name, 352 + i * 22, cy, color));
-      label(ctx, names.join(", "), 426, cy, 211, 15, MUTED, "left", false);
-      label(ctx, row.timeStr || "—", 758, cy, 113, 17, color, "right");
-      y += 48;
-    }
+  const candidates = [];
+  const others = [];
+  for (const section of sections) {
+    const pool = ["voice", "playing"].includes(section.key) ? candidates : others;
+    for (const row of section.rows) pool.push({ ...row, section: section.key, category: section.title });
   }
+  candidates.sort(compareLiveRows);
+  const top = candidates.slice(0, 5);
+  const rest = [...candidates.slice(5), ...others];
+  const { canvas, ctx, listY } = dashboard(guildName, "Live activity", `${totalActive ?? 0} active now`,
+    MINT, top.length, rest.length, "No active sessions right now.");
+  const color = row => row.section === "voice" ? MINT : row.section === "playing" ? LILAC : "#ffbb91";
+  top.forEach((row, i) => {
+    const playing = row.section === "playing";
+    tile(ctx, i, top.length, color(row), row.category.toUpperCase() + (row.hasVip ? " · VIP" : ""),
+      row.memberNames || [], row.avatars || [], row.display,
+      row.count + (row.count === 1 ? " person" : " people"), row.timeStr,
+      playing ? "Combined time" : "Longest session");
+  });
+  if (rest.length) label(ctx, top.length ? "ALSO HAPPENING" : "ACTIVITY", 28, listY, 300, 13, MUTED);
+  rest.forEach((row, i) => {
+    const y = listY + 35 + i * 38;
+    box(ctx, 20, y - 18, 760, 36, "#181f33");
+    label(ctx, row.category, 34, y, 100, 14, color(row));
+    label(ctx, row.display, 143, y, 212, 16);
+    label(ctx, row.count, 382, y, 44, 15, color(row), "center");
+    label(ctx, (row.memberNames || []).join(", "), 415, y, 218, 15, MUTED, "left", false);
+    label(ctx, row.timeStr, 758, y, 113, 16, color(row), "right");
+  });
   return canvas.toBuffer("image/jpeg");
 }
 
@@ -472,6 +519,7 @@ module.exports = {
   renderUsersDefault,
   renderLiveActivity,
   LIVE_SECTIONS,
+  compareLiveRows,
   renderVoice30d,
   renderPlaying,
   loadUserAvatarCached,

@@ -26,7 +26,7 @@ test("rankings show total game time separately from the most played game", async
     displayName: "Alex", voiceMinutes: 0, gameMinutes: 135,
     topGame: { key: "Portal", minutes: 80 },
   }] }));
-  for (const value of ["Current 30-day cycle", "Alex", "Portal", "2h 15m", "0m"]) {
+  for (const value of ["Current 30-day cycle", "Alex", "Portal", "2h 15m gaming", "0m"]) {
     assert.ok(labels.includes(value), value);
   }
   assert.ok(!labels.includes("1h 20m"));
@@ -43,21 +43,34 @@ test("rankings cap at 15 and fit long names without hiding time", async t => {
   assert.ok(!labels.includes("Player 15"));
 });
 
-test("live view preserves snapshot order, extra rows and distinct timer meanings", async t => {
+test("voice and games share five spots ordered by VIP, count and time", async t => {
   const labels = capture(t);
-  const rows = Array.from({ length: 6 }, (_, i) => ({
-    display: "Game " + i, memberNames: ["Alex"], avatars: [null], timeStr: (i + 1) + "m",
-  }));
-  await decode(await renderLiveActivity({ totalActive: 1, sections: [
-    { key: "playing", title: "Playing", rows },
-    { key: "voice", title: "Voice", rows: [{ ...rows[0], display: "Lobby" }] },
-    { key: "watching", title: "Watching", rows: [{ ...rows[0], display: "Film" }] },
+  function row(display, count, minutes, hasVip = false) {
+    return { display, count, minutes, hasVip, memberNames: ["Alex"], timeStr: minutes + "m" };
+  }
+  await decode(await renderLiveActivity({ totalActive: 12, sections: [
+    { key: "playing", title: "Playing", rows: [
+      row("Solo", 1, 80), row("Squad", 4, 5), row("Duo", 2, 20), row("VIP game", 1, 2, true),
+    ] },
+    { key: "voice", title: "Voice", rows: [row("Lobby", 3, 40), row("Music", 2, 30)] },
+    { key: "watching", title: "Watching", rows: [row("Film", 8, 60)] },
   ] }));
-  for (const value of ["1 active now", "Combined player time", "Longest session", "Film", "Game 5", "Alex", "Lobby"]) {
+  const order = ["VIP game", "Squad", "Lobby", "Music", "Duo", "ALSO HAPPENING", "Solo", "Film"];
+  assert.deepEqual(labels.filter(s => order.includes(s)), order);
+  for (const value of ["12 active now", "Combined time", "Longest session", "PLAYING · VIP"]) {
     assert.ok(labels.includes(value), value);
   }
-  assert.ok(labels.indexOf("Lobby") < labels.indexOf("Game 0"));
-  assert.ok(labels.indexOf("Game 0") < labels.indexOf("Game 5"));
+});
+
+test("secondary activities remain visible without games or voice", async t => {
+  const labels = capture(t);
+  await decode(await renderLiveActivity({ totalActive: 1, sections: [
+    { key: "listening", title: "Listening", rows: [
+      { display: "Spotify", count: 1, memberNames: ["Alex"], timeStr: "3m" },
+    ] },
+  ] }));
+  assert.ok(labels.includes("Spotify"));
+  assert.ok(!labels.includes("No active sessions right now."));
 });
 
 test("empty boards still return readable JPEGs", async t => {

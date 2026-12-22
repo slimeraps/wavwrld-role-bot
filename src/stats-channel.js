@@ -3,7 +3,7 @@ const { stripTimerPrefix, formatTimerMinutes, sleep, stripMedalSuffix } = requir
 const { sendMonitoring } = require("./monitoring");
 const { roleMap, voiceChannelRoles, statsEmbeds, statsImageEmbeds, saveData } = require("./state");
 const tracker = require("./tracker");
-const { LIVE_SECTIONS, loadUserAvatarCached } = require("./stats-image");
+const { LIVE_SECTIONS, loadUserAvatarCached, compareLiveRows } = require("./stats-image");
 const { liveImageUrl, statsImageUrl } = require("./stats");
 
 const STATS_CHANNEL_ID = process.env.STATS_CHANNEL_ID || config.statsChannelId || "";
@@ -404,15 +404,6 @@ function rowHasActiveVip(guild, row) {
   );
 }
 
-function compareLiveRows(guild, a, b) {
-  const vipDiff = (rowHasActiveVip(guild, b) ? 1 : 0) - (rowHasActiveVip(guild, a) ? 1 : 0);
-  if (vipDiff !== 0) return vipDiff;
-  const countDiff = (b.members?.length || 0) - (a.members?.length || 0);
-  if (countDiff !== 0) return countDiff;
-  if (b.minutes !== a.minutes) return b.minutes - a.minutes;
-  return a.display.localeCompare(b.display);
-}
-
 // Builds the input shape that renderLiveActivity expects. Resolves member
 // avatars in parallel before returning. Called by the panel's /live/<id>.jpg
 // route.
@@ -453,9 +444,9 @@ async function buildLiveActivitySnapshot(guild) {
       };
     }));
 
-    const merged = [...trackedWithAvatars, ...syntheticWithShape].sort(
-      (a, b) => compareLiveRows(guild, a, b),
-    );
+    const merged = [...trackedWithAvatars, ...syntheticWithShape]
+      .map(row => ({ ...row, hasVip: rowHasActiveVip(guild, row) }))
+      .sort(compareLiveRows);
 
     const sectionMemberIds = new Set();
     for (const r of merged) {

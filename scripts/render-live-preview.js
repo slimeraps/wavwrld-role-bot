@@ -12,7 +12,7 @@ const sections = [
   {
     key: "voice", title: "Voice", emoji: "🎤", memberCount: 4,
     rows: [
-      { display: "General", timeStr: "1h 18m", minutes: 78, count: 3, memberNames: ["Helmsy", "mid_diff", "ghosthand"], avatars: [], extraCount: 0 },
+      { display: "General", hasVip: true, timeStr: "1h 18m", minutes: 78, count: 3, memberNames: ["Helmsy", "mid_diff", "ghosthand"], avatars: [], extraCount: 0 },
       { display: "Music",   timeStr: "16m",    minutes: 16, count: 1, memberNames: ["cordless"], avatars: [], extraCount: 0 },
     ],
   },

@@ -64,9 +64,9 @@ reachable panel with `PANEL_TOKEN`. Discord fetches two JPEGs from the panel.
 The bot refreshes the live URL every 15 seconds and the rankings URL every
 minute.
 
-- Live activity counts distinct members across categories. Voice comes
-  first. Within each group, activities with VIPs come first, then larger
-  groups, then longer times. Games show combined current player time.
+- Live activity counts distinct members across categories. Voice channels
+  and games share five featured tiles. Groups with VIPs come first, then
+  larger groups, then longer times. Other activities appear below. Games show combined current player time.
   Other categories show the longest available session. A dash means no
   duration is available yet.
 - Voice rankings list up to 15 tracked members in the current 30-day
