@@ -240,6 +240,11 @@ function board(height, guildName, title, status, accent) {
   ctx.scale(SCALE, SCALE);
   ctx.fillStyle = "#0c1020";
   ctx.fillRect(0, 0, BOARD_WIDTH, height);
+  boardHeader(ctx, guildName, title, status, accent);
+  return { canvas, ctx };
+}
+
+function boardHeader(ctx, guildName, title, status, accent) {
   const wash = ctx.createLinearGradient(0, 0, BOARD_WIDTH, 0);
   wash.addColorStop(0, accent + "22");
   wash.addColorStop(1, "#6045c122");
@@ -253,7 +258,6 @@ function board(height, guildName, title, status, accent) {
   label(ctx, guildName || "WAV", 26, 26, 270, 15, accent);
   label(ctx, title, 24, 61, 280, 30);
   label(ctx, status, 774, 47, 254, 19, accent, "right");
-  return { canvas, ctx };
 }
 
 function portrait(ctx, image, name, x, y, color) {
@@ -304,23 +308,32 @@ function tile(ctx, index, count, color, badge, names, avatars, title, detail, ti
   center(caption, 282, 12, MUTED);
 }
 
-function dashboard(guildName, title, status, accent, featured, remaining, empty) {
+function sectionLayout(featured, remaining) {
   const listY = featured ? 320 : 124;
   const height = remaining ? listY + 36 + remaining * 38 : (featured ? 318 : 178);
-  const result = board(height, guildName, title, status, accent);
-  if (!featured && !remaining) label(result.ctx, empty, 28, 135, 740, 18, MUTED);
-  return { ...result, listY };
+  return { listY, height };
 }
 
-async function renderUsersDefault({ guildName, members, guild }) {
+function dashboard(guildName, title, status, accent, featured, remaining, empty, extraHeight = 0) {
+  const { listY, height } = sectionLayout(featured, remaining);
+  const result = board(height + extraHeight, guildName, title, status, accent);
+  if (!featured && !remaining) label(result.ctx, empty, 28, 135, 740, 18, MUTED);
+  return { ...result, listY, height };
+}
+
+async function renderUsersDefault({ guildName, members, games = [], guild }) {
   const rows = members.slice(0, 15);
   const avatars = await Promise.all(rows.map(r => loadUserAvatarCached(guild, r.userId)));
   const top = rows.slice(0, 5);
   const rest = rows.slice(5);
-  const { canvas, ctx, listY } = dashboard(guildName, "Voice rankings", "Current 30-day cycle",
-    LILAC, top.length, rest.length, "No activity recorded this cycle.");
+  const topGames = games.slice(0, 5);
+  const otherGames = games.slice(5, 15);
+  const gameLayout = sectionLayout(topGames.length, otherGames.length);
+  const rankColors = [PALETTE.gold, PALETTE.silver, PALETTE.bronze];
+  const { canvas, ctx, listY, height: gamesY } = dashboard(guildName, "Voice rankings", "Current 30-day cycle",
+    LILAC, top.length, rest.length, "No activity recorded this cycle.", games.length ? gameLayout.height : 0);
   top.forEach((row, i) => {
-    const color = [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] || LILAC;
+    const color = rankColors[i] || LILAC;
     tile(ctx, i, top.length, color, "#" + (i + 1), [row.displayName], [avatars[i]],
       row.displayName, row.topGame?.key || "—", fmtTime(row.voiceMinutes),
       fmtTime(row.gameMinutes) + " gaming");
@@ -341,6 +354,29 @@ async function renderUsersDefault({ guildName, members, guild }) {
     label(ctx, fmtTime(row.gameMinutes), 631, y, 108, 16, LILAC, "right");
     label(ctx, fmtTime(row.voiceMinutes), 758, y, 116, 17, MINT, "right");
   });
+  if (topGames.length) {
+    ctx.save();
+    ctx.translate(0, gamesY);
+    boardHeader(ctx, guildName, "Game rankings", "Current 30-day cycle", LILAC);
+    topGames.forEach((game, i) => {
+      tile(ctx, i, topGames.length, rankColors[i] || LILAC, "#" + (i + 1), [game.name], [],
+        game.name, "All players", fmtTime(game.minutes), "combined time");
+    });
+    if (otherGames.length) {
+      label(ctx, "GAME", 72, gameLayout.listY, 305, 13, MUTED);
+      label(ctx, "COMBINED PLAYTIME", 758, gameLayout.listY, 260, 13, LILAC, "right");
+    }
+    otherGames.forEach((game, i) => {
+      const y = gameLayout.listY + 35 + i * 38;
+      box(ctx, 20, y - 18, 760, 36, "#181f33");
+      label(ctx, i + 6, 45, y, 34, 15, MUTED, "center");
+      label(ctx, game.name, 72, y, 305, 16);
+      box(ctx, 390, y - 4, 230, 8, "#303851", 4);
+      box(ctx, 390, y - 4, Math.max(8, 230 * game.minutes / games[0].minutes), 8, LILAC, 4);
+      label(ctx, fmtTime(game.minutes), 758, y, 126, 17, LILAC, "right");
+    });
+    ctx.restore();
+  }
   return canvas.toBuffer("image/jpeg");
 }
 

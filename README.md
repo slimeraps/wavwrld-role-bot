@@ -72,6 +72,11 @@ minute.
 - Voice rankings list up to 15 tracked members in the current 30-day
   reset cycle. Game time breaks voice ties. The game column totals all
   games, while the title identifies each member's most played game.
+- Below voice rankings, Game rankings lists up to 15 games by combined
+  player time in the same 30-day cycle, including ongoing sessions.
+  Listening and watching are excluded. The section appears once there
+  is at least one minute of game time. Both rankings feature the top five
+  in large cards and show ranks 6–15 in compact rows.
 
 ### HTTP panel
 

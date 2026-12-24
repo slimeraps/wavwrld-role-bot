@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { gameDisplayName, isNonGameName, topEntries, buildMeStats } = require("../src/me-stats");
+const { gameDisplayName, isNonGameName, topEntries, buildTopGames, buildMeStats } = require("../src/me-stats");
 const tracker = require("../src/tracker");
 const { openSessions, playtime, playtimeResets } = require("../src/state");
 
@@ -117,4 +117,24 @@ test("rank ignores members who left", () => {
   const leftStats = buildMeStats(guild, "u2");
   assert.equal(leftStats.allTime.voiceMinutes, 60, "a member who left still gets their own numbers");
   assert.equal(leftStats.displayName, "user u2");
+});
+
+test("server games merge all players and live time before taking the top 15", () => {
+  const id = "server-games";
+  resetGuild(id);
+  seed(id, "game", "monthly", {
+    "Listening to Spotify": { a: 400 }, "Watching Twitch": { b: 300 },
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["Extra " + i, { a: 10 - i }])),
+    Portal: { a: 40 }, Rust: { a: 10, b: 8 }, "Playing Rust": { c: 15 },
+    Halo: { a: 30 }, Doom: { b: 25 }, Hades: { c: 21 }, Celeste: { c: 20 },
+  });
+  openSessions[id] = {
+    live: { type: "game", key: "Rust", subjectId: "d", startedAt: Date.now() - 10 * 60000 },
+  };
+  const games = buildTopGames(id);
+  assert.equal(games.length, 15);
+  assert.equal(games[14].name, "Extra 8");
+  assert.deepEqual(games.slice(0, 5).map(g => [g.name, g.minutes]), [
+    ["Rust", 43], ["Portal", 40], ["Halo", 30], ["Doom", 25], ["Hades", 21],
+  ]);
 });

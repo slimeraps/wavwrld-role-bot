@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const { collectRows, collectSyntheticRows, buildLiveActivitySnapshot } = require("./stats-channel");
 const { buildUserMembers } = require("./stats");
 const { renderUsersDefault, renderLiveActivity, loadUserAvatarCached } = require("./stats-image");
-const { buildMeStats, isKnownUser } = require("./me-stats");
+const { buildMeStats, buildTopGames, isKnownUser } = require("./me-stats");
 const { renderMeCard } = require("./me-card");
 const { config } = require("./config");
 
@@ -57,7 +57,8 @@ async function renderStatsImage(client, guildId) {
     throw e;
   }
   const members = buildUserMembers(guild, "monthly");
-  const buffer = await renderUsersDefault({ guildName: guild.name, members, guild });
+  const games = buildTopGames(guild.id);
+  const buffer = await renderUsersDefault({ guildName: guild.name, members, games, guild });
   const entry = { buffer, mime: "image/jpeg", generatedAt: Date.now() };
   statsImageCache.set(guildId, entry);
   return entry;
