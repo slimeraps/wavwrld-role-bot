@@ -33,6 +33,11 @@ function topEntries(perKey, limit = 3) {
   return [...merged.values()].sort((a, b) => b.minutes - a.minutes).slice(0, limit);
 }
 
+function buildTopGames(guildId) {
+  const games = tracker.leaderboard(guildId, "game", "monthly");
+  return topEntries(Object.fromEntries(games.map(row => [row.key, row.minutes])), 5);
+}
+
 function displayNameFor(guild, userId) {
   const member = guild.members.cache.get(userId);
   if (member) return member.displayName || member.user?.username || userId;
@@ -70,4 +75,4 @@ function buildMeStats(guild, userId) {
   };
 }
 
-module.exports = { gameDisplayName, isNonGameName, topEntries, isKnownUser, buildMeStats };
+module.exports = { gameDisplayName, isNonGameName, topEntries, buildTopGames, isKnownUser, buildMeStats };

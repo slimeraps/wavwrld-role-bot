@@ -304,21 +304,22 @@ function tile(ctx, index, count, color, badge, names, avatars, title, detail, ti
   center(caption, 282, 12, MUTED);
 }
 
-function dashboard(guildName, title, status, accent, featured, remaining, empty) {
+function dashboard(guildName, title, status, accent, featured, remaining, empty, extraHeight = 0) {
   const listY = featured ? 320 : 124;
   const height = remaining ? listY + 36 + remaining * 38 : (featured ? 318 : 178);
-  const result = board(height, guildName, title, status, accent);
+  const result = board(height + extraHeight, guildName, title, status, accent);
   if (!featured && !remaining) label(result.ctx, empty, 28, 135, 740, 18, MUTED);
-  return { ...result, listY };
+  return { ...result, listY, height };
 }
 
-async function renderUsersDefault({ guildName, members, guild }) {
+async function renderUsersDefault({ guildName, members, games = [], guild }) {
   const rows = members.slice(0, 15);
   const avatars = await Promise.all(rows.map(r => loadUserAvatarCached(guild, r.userId)));
   const top = rows.slice(0, 5);
   const rest = rows.slice(5);
-  const { canvas, ctx, listY } = dashboard(guildName, "Voice rankings", "Current 30-day cycle",
-    LILAC, top.length, rest.length, "No activity recorded this cycle.");
+  const gamesHeight = games.length ? 52 + games.length * 38 : 0;
+  const { canvas, ctx, listY, height: gamesY } = dashboard(guildName, "Voice rankings", "Current 30-day cycle",
+    LILAC, top.length, rest.length, "No activity recorded this cycle.", gamesHeight);
   top.forEach((row, i) => {
     const color = [PALETTE.gold, PALETTE.silver, PALETTE.bronze][i] || LILAC;
     tile(ctx, i, top.length, color, "#" + (i + 1), [row.displayName], [avatars[i]],
@@ -341,6 +342,19 @@ async function renderUsersDefault({ guildName, members, guild }) {
     label(ctx, fmtTime(row.gameMinutes), 631, y, 108, 16, LILAC, "right");
     label(ctx, fmtTime(row.voiceMinutes), 758, y, 116, 17, MINT, "right");
   });
+  if (games.length) {
+    label(ctx, "Top games · 30d", 26, gamesY + 15, 360, 21, LILAC);
+    label(ctx, "COMBINED PLAYTIME", 758, gamesY + 15, 260, 13, MUTED, "right");
+    games.forEach((game, i) => {
+      const y = gamesY + 52 + i * 38;
+      box(ctx, 20, y - 18, 760, 36, "#181f33");
+      label(ctx, i + 1, 45, y, 34, 15, MUTED, "center");
+      label(ctx, game.name, 72, y, 305, 16);
+      box(ctx, 390, y - 4, 230, 8, "#303851", 4);
+      box(ctx, 390, y - 4, Math.max(8, 230 * game.minutes / games[0].minutes), 8, LILAC, 4);
+      label(ctx, fmtTime(game.minutes), 758, y, 126, 17, LILAC, "right");
+    });
+  }
   return canvas.toBuffer("image/jpeg");
 }
 

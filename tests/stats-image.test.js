@@ -80,3 +80,18 @@ test("empty boards still return readable JPEGs", async t => {
   assert.ok(labels.includes("No activity recorded this cycle."));
   assert.ok(labels.includes("No active sessions right now."));
 });
+
+test("game rankings follow the last voice row only when games have time", async t => {
+  const labels = capture(t);
+  const members = Array.from({ length: 15 }, (_, i) => ({
+    displayName: "Player " + i, voiceMinutes: 30, gameMinutes: 0,
+  }));
+  const voice = await decode(await renderUsersDefault({ members }));
+  assert.ok(!labels.includes("Top games · 30d"));
+  labels.length = 0;
+  const games = [{ name: "Portal", minutes: 135 }, { name: "Rust", minutes: 16 }];
+  const combined = await decode(await renderUsersDefault({ members, games }));
+  assert.ok(combined.height > voice.height);
+  assert.ok(labels.indexOf("Top games · 30d") > labels.indexOf("Player 14"));
+  assert.deepEqual(labels.slice(-6), ["1", "Portal", "2h 15m", "2", "Rust", "16m"]);
+});
