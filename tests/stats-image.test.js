@@ -87,11 +87,17 @@ test("game rankings follow the last voice row only when games have time", async 
     displayName: "Player " + i, voiceMinutes: 30, gameMinutes: 0,
   }));
   const voice = await decode(await renderUsersDefault({ members }));
-  assert.ok(!labels.includes("Top games · 30d"));
+  assert.ok(!labels.includes("Game rankings"));
   labels.length = 0;
-  const games = [{ name: "Portal", minutes: 135 }, { name: "Rust", minutes: 16 }];
+  const games = Array.from({ length: 16 }, (_, i) => ({ name: "Game " + (i + 1), minutes: 135 - i }));
   const combined = await decode(await renderUsersDefault({ members, games }));
   assert.ok(combined.height > voice.height);
-  assert.ok(labels.indexOf("Top games · 30d") > labels.indexOf("Player 14"));
-  assert.deepEqual(labels.slice(-6), ["1", "Portal", "2h 15m", "2", "Rust", "16m"]);
+  assert.ok(labels.indexOf("Game rankings") > labels.indexOf("Player 14"));
+  for (let rank = 1; rank <= 5; rank++) {
+    assert.equal(labels.filter(label => label === "#" + rank).length, 2);
+  }
+  assert.ok(labels.indexOf("Game 5") < labels.indexOf("COMBINED PLAYTIME"));
+  assert.ok(labels.indexOf("Game 6") > labels.indexOf("COMBINED PLAYTIME"));
+  assert.deepEqual(labels.slice(-3), ["15", "Game 15", "2h 1m"]);
+  assert.ok(!labels.includes("Game 16"));
 });

@@ -119,18 +119,22 @@ test("rank ignores members who left", () => {
   assert.equal(leftStats.displayName, "user u2");
 });
 
-test("server games merge all players and live time before taking the top five", () => {
+test("server games merge all players and live time before taking the top 15", () => {
   const id = "server-games";
   resetGuild(id);
   seed(id, "game", "monthly", {
     "Listening to Spotify": { a: 400 }, "Watching Twitch": { b: 300 },
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["Extra " + i, { a: 10 - i }])),
     Portal: { a: 40 }, Rust: { a: 10, b: 8 }, "Playing Rust": { c: 15 },
     Halo: { a: 30 }, Doom: { b: 25 }, Hades: { c: 21 }, Celeste: { c: 20 },
   });
   openSessions[id] = {
     live: { type: "game", key: "Rust", subjectId: "d", startedAt: Date.now() - 10 * 60000 },
   };
-  assert.deepEqual(buildTopGames(id).map(g => [g.name, g.minutes]), [
+  const games = buildTopGames(id);
+  assert.equal(games.length, 15);
+  assert.equal(games[14].name, "Extra 8");
+  assert.deepEqual(games.slice(0, 5).map(g => [g.name, g.minutes]), [
     ["Rust", 43], ["Portal", 40], ["Halo", 30], ["Doom", 25], ["Hades", 21],
   ]);
 });

@@ -35,7 +35,7 @@ function topEntries(perKey, limit = 3) {
 
 function buildTopGames(guildId) {
   const games = tracker.leaderboard(guildId, "game", "monthly");
-  return topEntries(Object.fromEntries(games.map(row => [row.key, row.minutes])), 5);
+  return topEntries(Object.fromEntries(games.map(row => [row.key, row.minutes])), 15);
 }
 
 function displayNameFor(guild, userId) {
